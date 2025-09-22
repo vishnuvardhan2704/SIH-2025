@@ -1,34 +1,40 @@
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from transformers import Mxfp4Config  # Use this new config class
 import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-model_name = "openai/gpt-oss-20b"
+# Model name
+MODEL_NAME = "openai/gpt-oss-20b"
 
-# Use Mxfp4Config instead of BitsAndBytesConfig
-quantization_config = Mxfp4Config(
-    load_in_4bit=True,
-    compute_dtype=torch.float16,     # or torch.bfloat16 if supported
-    double_quant=True,
-    quant_type="nf4"
+# 8-bit quantization config
+bnb_config = BitsAndBytesConfig(
+    load_in_8bit=True  # 8-bit instead of 4-bit
 )
 
-tokenizer = AutoTokenizer.from_pretrained(model_name)
+# Load tokenizer
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+
+# Load model with auto device placement and CPU offloading folder
 model = AutoModelForCausalLM.from_pretrained(
-    model_name,
-    quantization_config=quantization_config,
-    device_map="auto"
+    MODEL_NAME,
+    quantization_config=bnb_config,
+    device_map="auto",         # auto place layers on GPU/CPU
+    offload_folder="offload"   # folder to offload layers if GPU VRAM fills
 )
 
-prompt = "Describe a satellite image with a river and a city."
+# Sample prompt
+prompt = "Describe this satellite image:"
+
+# Tokenize and move to the right device
 inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
 
+# Generate output
 with torch.no_grad():
     outputs = model.generate(
         **inputs,
-        max_new_tokens=50,
+        max_new_tokens=32,
         do_sample=True,
         temperature=0.7,
-        top_p=0.9
+        top_p=0.95
     )
 
+# Decode and print
 print(tokenizer.decode(outputs[0], skip_special_tokens=True))
